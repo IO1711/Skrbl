@@ -6,14 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXTargetDependency section */
-		A10000000000000000000009 /* App dependency */ = {isa = PBXTargetDependency; target = 24002219301B551F00F0DE41; targetProxy = A10000000000000000000001; };
-/* End PBXTargetDependency section */
-
 /* Begin PBXContainerItemProxy section */
-		A10000000000000000000001 /* App proxy */ = {
+		A10000000000000000000001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 24002212301B551F00F0DE41;
+			containerPortal = 24002212301B551F00F0DE41 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 24002219301B551F00F0DE41;
 			remoteInfo = Skrbl;
@@ -59,7 +55,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A10000000000000000000004 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -108,15 +110,25 @@
 		};
 		A10000000000000000000005 /* SkrblTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A10000000000000000000006;
-			buildPhases = (A10000000000000000000007, A10000000000000000000004, A10000000000000000000008);
-			buildRules = ();
-			dependencies = (A10000000000000000000009);
-			fileSystemSynchronizedGroups = (A10000000000000000000003);
+			buildConfigurationList = A10000000000000000000006 /* Build configuration list for PBXNativeTarget "SkrblTests" */;
+			buildPhases = (
+				A10000000000000000000007 /* Sources */,
+				A10000000000000000000004 /* Frameworks */,
+				A10000000000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000009 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000003 /* SkrblTests */,
+			);
 			name = SkrblTests;
-			packageProductDependencies = ();
+			packageProductDependencies = (
+			);
 			productName = SkrblTests;
-			productReference = A10000000000000000000002;
+			productReference = A10000000000000000000002 /* SkrblTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
@@ -129,9 +141,12 @@
 				LastSwiftUpdateCheck = 2630;
 				LastUpgradeCheck = 2630;
 				TargetAttributes = {
-					A10000000000000000000005 = {CreatedOnToolsVersion = 26.3; TestTargetID = 24002219301B551F00F0DE41; };
 					24002219301B551F00F0DE41 = {
 						CreatedOnToolsVersion = 26.3;
+					};
+					A10000000000000000000005 = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = 24002219301B551F00F0DE41;
 					};
 				};
 			};
@@ -163,7 +178,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A10000000000000000000008 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -174,8 +195,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A10000000000000000000007 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000000009 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 24002219301B551F00F0DE41 /* Skrbl */;
+			targetProxy = A10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		24002223301B552100F0DE41 /* Debug */ = {
@@ -373,7 +408,11 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.bestAppleDev.SkrblTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -390,7 +429,11 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@loader_path/Frameworks");
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.bestAppleDev.SkrblTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -422,9 +465,12 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A10000000000000000000006 /* Test configurations */ = {
+		A10000000000000000000006 /* Build configuration list for PBXNativeTarget "SkrblTests" */ = {
 			isa = XCConfigurationList;
-			buildConfigurations = (A1000000000000000000000A, A1000000000000000000000B);
+			buildConfigurations = (
+				A1000000000000000000000A /* Debug */,
+				A1000000000000000000000B /* Release */,
+			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

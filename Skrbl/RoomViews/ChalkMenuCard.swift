@@ -48,15 +48,15 @@ struct ChalkMenuCard: View {
                                 .resizable()
                                 .scaledToFit()
                                 .frame(
-                                    width: (decorationName == "dog_chalk" ? 180 : 100) * scale,
-                                    height: (decorationName == "dog_chalk" ? 180 : 100) * scale
+                                    width: (decorationName == "dog_chalk_NY_color" ? 180 : 100) * scale,
+                                    height: (decorationName == "dog_chalk_NY_color" ? 180 : 100) * scale
                                 )
-                                .rotationEffect(.degrees(decorationName == "dog_chalk" ? 3 : 0))
+                                .rotationEffect(.degrees(decorationName == "dog_chalk_NY_color" ? 3 : 0))
                                 .position(
                                     x: geometry.size.width / 2
-                                        + (decorationName == "dog_chalk" ? 85 : -100) * scale,
+                                        + (decorationName == "dog_chalk_NY_color" ? 85 : -100) * scale,
                                     y: geometry.size.height / 2
-                                        + (decorationName == "dog_chalk" ? -120 : 155) * scale
+                                        + (decorationName == "dog_chalk_NY_color" ? -120 : 155) * scale
                                 )
                         }
                         .allowsHitTesting(false)

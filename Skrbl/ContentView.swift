@@ -22,7 +22,7 @@ struct ContentView: View {
                             ChalkMenuCard(
                                 title: "Create room",
                                 frameName: "frame_2",
-                                decorationName: "dog_chalk"
+                                decorationName: "dog_chalk_NY_color"
                             )
                         }
                         .accessibilityLabel("Create room")
@@ -37,6 +37,15 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 24)
+                
+                HStack{
+                    Image("snowflake")
+                        .resizable()
+                        .frame(width: 20, height: 20)
+                    
+                    Image(systemName: "snowflake")
+                        .font(.default)
+                }
             }
             .buttonStyle(.plain)
             .mainBackground()
