@@ -151,7 +151,7 @@ struct JoinRoomView: View {
                             GeometryReader { geometry in
                                 let scale = min(1, geometry.size.width / 380)
 
-                                Image(decorative: "monkey_chalk")
+                                Image(decorative: "monkey_NY")
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 108 * scale, height: 162 * scale)

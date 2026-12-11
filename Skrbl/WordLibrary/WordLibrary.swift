@@ -9,6 +9,8 @@ import Foundation
 
 enum WordTopic: String, Codable, CaseIterable, Identifiable, Sendable {
     case christmasNewYear
+    case snowDay
+    case winterSport
     case animals
     case fruit
     case food
@@ -39,6 +41,10 @@ enum WordTopic: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .christmasNewYear:
             "Christmas & New Year"
+        case .snowDay:
+            "Snow Day"
+        case .winterSport:
+            "Winter Sport"
         case .animals:
             "Animals"
         case .fruit:
@@ -88,6 +94,10 @@ enum WordTopic: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .christmasNewYear:
             "ChristmasAndNewYear"
+        case .snowDay:
+            "SnowDay"
+        case .winterSport:
+            "WinterSport"
         case .animals:
             "Animals"
         case .fruit:
