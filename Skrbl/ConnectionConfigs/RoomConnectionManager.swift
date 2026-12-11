@@ -17,7 +17,7 @@ final class RoomConnectionManager {
     static let availableTimeLimits = [30, 60, 90, 120, 240]
     static let defaultGameSettings = RoomGameSettings(
         timeLimit: 60,
-        topic: .animals,
+        topic: .christmasNewYear,
         numberOfRounds: 5
     )
 
@@ -73,6 +73,18 @@ final class RoomConnectionManager {
     private var playerNamesByPeer: [TransportPeer: String] = [:]
     private var playerIDsByPeer: [TransportPeer: UUID] = [:]
     private var receiveBuffers: [TransportPeer: Data] = [:]
+    private var drawingSessionID: UUID?
+    private var drawingSequence = 0
+    private var drawingStrokeID: UUID?
+    private var awaitingDrawingResync = false
+    private var awaitingFinalDrawerCheckpoint = false
+    private var drawerConfirmedSequence: Int?
+    private var drawingIsFinalizing = false
+    private var pendingFinalAcks: Set<TransportPeer> = []
+    private var drawingAcknowledgements: [TransportPeer: Int] = [:]
+    private var finalDrawingSequence: Int?
+    private var finalSyncRetryCount = 0
+    private var roundFinishTask: Task<Void, Never>?
     private var scannedRoomID: UUID?
     private var generation = 0
     private var pendingWordChoices: [String] = []
@@ -94,6 +106,14 @@ final class RoomConnectionManager {
         isGameStarted
             && gamePhase == .drawing
             && currentDrawerID == localPlayerID
+            && finalDrawingSequence == nil
+            && !drawingIsFinalizing
+            && !awaitingFinalDrawerCheckpoint
+    }
+
+    var isSynchronizingDrawing: Bool {
+        awaitingDrawingResync || awaitingFinalDrawerCheckpoint
+            || finalDrawingSequence != nil || drawingIsFinalizing
     }
 
     var canSubmitWord: Bool {
@@ -166,6 +186,8 @@ final class RoomConnectionManager {
         resetGameplayState()
         gameSettings = Self.defaultGameSettings
         self.connectionMode = connectionMode
+        sketchTools.transmissionInterval = connectionMode == .bluetooth
+            ? .milliseconds(80) : .milliseconds(33)
 
         localPlayerID = UUID()
         let newRoomID = connectionMode == .bluetooth
@@ -207,6 +229,8 @@ final class RoomConnectionManager {
         resetGameplayState()
         gameSettings = Self.defaultGameSettings
         self.connectionMode = connectionMode
+        sketchTools.transmissionInterval = connectionMode == .bluetooth
+            ? .milliseconds(80) : .milliseconds(33)
 
         localPlayerID = UUID()
         localPlayerName = playerName
@@ -398,6 +422,9 @@ final class RoomConnectionManager {
             finishRound()
         case .guest:
             guard let clientPeer else { return }
+            sketchTools.flushPendingTransmission()
+            sendDrawerCheckpoint(through: clientPeer)
+            drawingIsFinalizing = true
             send(
                 .skipTurn(
                     roomID: roomID,
@@ -456,6 +483,7 @@ final class RoomConnectionManager {
         stopTransport()
         mode = .idle
         connectionMode = nil
+        sketchTools.transmissionInterval = .milliseconds(33)
         localPlayerName = ""
         roomID = nil
         roomName = ""
@@ -597,6 +625,7 @@ final class RoomConnectionManager {
         playerNamesByPeer.removeAll()
         playerIDsByPeer.removeAll()
         receiveBuffers.removeAll()
+        resetDrawingSync()
         scannedRoomID = nil
         nearbyRooms = []
     }
@@ -944,6 +973,7 @@ final class RoomConnectionManager {
         case (.host, .join):
             guard hostPeers.contains(peer),
                   message.roomID == roomID,
+                  message.protocolVersion == RoomWireMessage.protocolVersion,
                   let playerID = message.playerID,
                   playerID != localPlayerID,
                   !playerIDsByPeer.values.contains(playerID),
@@ -964,6 +994,10 @@ final class RoomConnectionManager {
             sendGameSnapshot(to: peer, playerID: playerID)
 
         case (.guest, .roster):
+            guard message.protocolVersion == RoomWireMessage.protocolVersion else {
+                state = .failed("Update Skrbl on both devices to join this room.")
+                return
+            }
             guard message.roomID == roomID,
                   let roomName = message.roomName,
                   let players = message.players,
@@ -1033,12 +1067,19 @@ final class RoomConnectionManager {
         case (.guest, .roundStarted):
             guard message.roomID == roomID,
                   let currentDrawerID = message.currentDrawerID,
+                  let drawingSessionID = message.drawingSessionID,
                   let remainingSeconds = message.remainingSeconds,
                   remainingSeconds > 0 else {
                 return
             }
 
             self.currentDrawerID = currentDrawerID
+            self.drawingSessionID = drawingSessionID
+            drawingSequence = 0
+            drawingStrokeID = nil
+            awaitingDrawingResync = false
+            drawingIsFinalizing = false
+            drawingAcknowledgements.removeAll()
             gamePhase = .drawing
             wordChoices = []
             if currentDrawerID != localPlayerID {
@@ -1056,6 +1097,7 @@ final class RoomConnectionManager {
         case (.host, .drawing):
             guard message.roomID == roomID,
                   gamePhase == .drawing,
+                  finalDrawingSequence == nil,
                   let currentDrawerID,
                   message.playerID == currentDrawerID,
                   playerIDsByPeer[peer] == currentDrawerID,
@@ -1063,26 +1105,110 @@ final class RoomConnectionManager {
                 return
             }
 
-            guard sketchTools.canApply(drawingCommand) else {
-                reject(peer)
-                return
+            if applyIncomingDrawing(message, command: drawingCommand, from: peer) {
+                if awaitingFinalDrawerCheckpoint && drawingCommand.action == .snapshot {
+                    awaitingFinalDrawerCheckpoint = false
+                    sendFinalDrawingCheckpoint()
+                } else {
+                    broadcast(message, excluding: peer)
+                }
             }
-            sketchTools.applyRemote(drawingCommand)
-            broadcast(message, excluding: peer)
 
         case (.guest, .drawing):
             guard message.roomID == roomID,
-                  gamePhase == .drawing,
                   let currentDrawerID,
                   message.playerID == currentDrawerID,
-                  let drawingCommand = message.drawingCommand else {
+                  let drawingCommand = message.drawingCommand,
+                  (gamePhase == .drawing || (
+                    currentDrawerID == localPlayerID
+                        && drawingCommand.action == .snapshot
+                  )) else {
                 return
             }
-            guard sketchTools.canApply(drawingCommand) else {
-                reject(peer)
-                return
+            _ = applyIncomingDrawing(message, command: drawingCommand, from: peer)
+
+        case (.host, .drawingAck):
+            guard message.roomID == roomID,
+                  message.drawingSessionID == drawingSessionID,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0,
+                  sequence <= drawingSequence else { return }
+            drawingAcknowledgements[peer] = max(
+                drawingAcknowledgements[peer] ?? 0, sequence
+            )
+            if let finalDrawingSequence,
+               sequence >= finalDrawingSequence,
+               pendingFinalAcks.contains(peer) {
+                pendingFinalAcks.remove(peer)
+                if pendingFinalAcks.isEmpty { completeRoundFinish() }
             }
-            sketchTools.applyRemote(drawingCommand)
+
+        case (.guest, .drawingAck):
+            break
+
+        case (.host, .drawingCheckpoint):
+            guard message.roomID == roomID,
+                  message.drawingSessionID == drawingSessionID,
+                  gamePhase == .drawing,
+                  playerIDsByPeer[peer] == currentDrawerID,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0 else { return }
+            if sequence == drawingSequence && !awaitingDrawingResync {
+                drawerConfirmedSequence = sequence
+                if awaitingFinalDrawerCheckpoint {
+                    awaitingFinalDrawerCheckpoint = false
+                    sendFinalDrawingCheckpoint()
+                }
+            } else if sequence > drawingSequence {
+                requestDrawingResync(from: peer)
+            }
+
+        case (.guest, .drawingCheckpoint):
+            guard message.roomID == roomID,
+                  message.drawingSessionID == drawingSessionID,
+                  (gamePhase == .drawing || currentDrawerID == localPlayerID),
+                  let sequence = message.drawingSequence,
+                  sequence >= 0 else { return }
+            if sequence == drawingSequence + 1 && !awaitingDrawingResync {
+                drawingSequence = sequence
+                if currentDrawerID == localPlayerID {
+                    drawingIsFinalizing = true
+                }
+                acknowledgeDrawing(to: peer)
+            } else if sequence > drawingSequence {
+                requestDrawingResync(from: peer)
+            } else {
+                acknowledgeDrawing(to: peer)
+            }
+
+        case (.host, .drawingResyncRequest):
+            guard message.roomID == roomID,
+                  message.drawingSessionID == drawingSessionID,
+                  gamePhase == .drawing,
+                  !awaitingDrawingResync,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0,
+                  sequence <= drawingSequence else { return }
+            sendDrawingSnapshot(through: peer)
+
+        case (.guest, .drawingCheckpointRequest):
+            guard message.roomID == roomID,
+                  message.drawingSessionID == drawingSessionID,
+                  currentDrawerID == localPlayerID,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0 else { return }
+            sketchTools.flushPendingTransmission()
+            drawingIsFinalizing = true
+            sendDrawerCheckpoint(through: peer)
+
+        case (.guest, .drawingResyncRequest):
+            guard message.roomID == roomID,
+                  message.drawingSessionID == drawingSessionID,
+                  currentDrawerID == localPlayerID,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0 else { return }
+            sketchTools.flushPendingTransmission()
+            sendDrawingSnapshot(through: peer)
 
         case (.host, .wordDrop):
             guard message.roomID == roomID,
@@ -1407,6 +1533,7 @@ final class RoomConnectionManager {
         hasAwardedDrawerForCurrentTurn = false
         activeWordDrops.removeAll()
         sketchTools.reset()
+        resetDrawingSync()
     }
 
     private func beginTurn(
@@ -1482,12 +1609,19 @@ final class RoomConnectionManager {
         hasAwardedDrawerForCurrentTurn = false
         activeWordDrops.removeAll()
         sketchTools.reset()
+        let drawingSessionID = UUID()
+        self.drawingSessionID = drawingSessionID
+        drawingSequence = 0
+        drawingStrokeID = nil
+        awaitingDrawingResync = false
+        drawingAcknowledgements.removeAll()
         gamePhase = .drawing
 
         broadcast(
             .roundStarted(
                 roomID: roomID,
                 currentDrawerID: currentDrawerID,
+                drawingSessionID: drawingSessionID,
                 remainingSeconds: gameSettings.timeLimit,
                 wordHint: wordHint
             )
@@ -1550,15 +1684,127 @@ final class RoomConnectionManager {
 
     private func finishRound() {
         guard mode == .host,
-              isGameStarted else {
+              isGameStarted,
+              gamePhase == .drawing,
+              finalDrawingSequence == nil,
+              !awaitingFinalDrawerCheckpoint else {
             return
         }
 
         roundTimerTask?.cancel()
         roundTimerTask = nil
+        if let currentDrawerID,
+           currentDrawerID != localPlayerID,
+           let drawerPeer = peer(for: currentDrawerID) {
+            if drawerConfirmedSequence == drawingSequence && !awaitingDrawingResync {
+                sendFinalDrawingCheckpoint()
+            } else {
+                awaitingFinalDrawerCheckpoint = true
+                requestFinalDrawerCheckpoint(from: drawerPeer)
+            }
+        } else {
+            sketchTools.flushPendingTransmission()
+            sendFinalDrawingCheckpoint()
+        }
+    }
+
+    private func requestFinalDrawerCheckpoint(from peer: TransportPeer) {
+        guard awaitingFinalDrawerCheckpoint,
+              let roomID,
+              let drawingSessionID else { return }
+        send(
+            .drawingCheckpointRequest(
+                roomID: roomID,
+                sessionID: drawingSessionID,
+                sequence: drawingSequence
+            ),
+            through: peer
+        )
+        roundFinishTask?.cancel()
+        roundFinishTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled,
+                  let self,
+                  self.awaitingFinalDrawerCheckpoint else { return }
+            self.requestFinalDrawerCheckpoint(from: peer)
+        }
+    }
+
+    private func sendFinalDrawingCheckpoint() {
+        guard mode == .host,
+              gamePhase == .drawing,
+              finalDrawingSequence == nil,
+              let roomID,
+              let drawingSessionID else { return }
+
+        roundFinishTask?.cancel()
+        roundFinishTask = nil
+        drawingSequence += 1
+        finalDrawingSequence = drawingSequence
+        pendingFinalAcks = Set(
+            hostPeers.filter { playerIDsByPeer[$0] != nil }
+        )
+        finalSyncRetryCount = 0
+        broadcast(
+            .drawingCheckpoint(
+                roomID: roomID,
+                sessionID: drawingSessionID,
+                sequence: drawingSequence
+            )
+        )
+        if pendingFinalAcks.isEmpty {
+            completeRoundFinish()
+        } else {
+            scheduleFinalSyncTimeout()
+        }
+    }
+
+    private func scheduleFinalSyncTimeout() {
+        roundFinishTask?.cancel()
+        roundFinishTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, let self else { return }
+            if self.finalSyncRetryCount == 0 {
+                self.finalSyncRetryCount = 1
+                for peer in self.pendingFinalAcks {
+                    self.sendDrawingSnapshot(through: peer)
+                }
+                self.scheduleFinalSyncTimeout()
+            } else {
+                self.completeRoundFinish()
+            }
+        }
+    }
+
+    private func completeRoundFinish() {
+        guard mode == .host,
+              gamePhase == .drawing,
+              finalDrawingSequence != nil else { return }
+        roundFinishTask?.cancel()
+        roundFinishTask = nil
+        pendingFinalAcks.removeAll()
+        drawingAcknowledgements.removeAll()
+        finalDrawingSequence = nil
+        finalSyncRetryCount = 0
         awardDrawerForCurrentTurn()
         broadcastGuessStatus()
         advanceDrawingTurn()
+    }
+
+    private func resetDrawingSync() {
+        roundFinishTask?.cancel()
+        roundFinishTask = nil
+        drawingSessionID = nil
+        drawingSequence = 0
+        drawingStrokeID = nil
+        awaitingDrawingResync = false
+        awaitingFinalDrawerCheckpoint = false
+        drawerConfirmedSequence = nil
+        drawingIsFinalizing = false
+        pendingFinalAcks.removeAll()
+        drawingAcknowledgements.removeAll()
+        finalDrawingSequence = nil
+        finalSyncRetryCount = 0
     }
 
     private func awardDrawerForCurrentTurn() {
@@ -1710,10 +1956,12 @@ final class RoomConnectionManager {
                 )
             }
         case .drawing:
+            guard let drawingSessionID else { return }
             send(
                 .roundStarted(
                     roomID: roomID,
                     currentDrawerID: currentDrawerID,
+                    drawingSessionID: drawingSessionID,
                     remainingSeconds: max(remainingSeconds, 1),
                     wordHint: wordHint
                 ),
@@ -1723,7 +1971,10 @@ final class RoomConnectionManager {
                 .drawing(
                     roomID: roomID,
                     playerID: currentDrawerID,
-                    command: sketchTools.snapshotCommand
+                    command: sketchTools.snapshotCommand,
+                    sessionID: drawingSessionID,
+                    strokeID: drawingStrokeID,
+                    sequence: drawingSequence
                 ),
                 through: peer
             )
@@ -1836,14 +2087,28 @@ final class RoomConnectionManager {
 
     private func sendLocalDrawing(_ command: SketchCommand) {
         guard canDraw,
-              let roomID else {
+              let roomID,
+              let drawingSessionID else {
             return
         }
+
+        switch command.action {
+        case .beginStroke:
+            drawingStrokeID = UUID()
+        case .appendPoints, .continueStroke, .finishStroke:
+            guard drawingStrokeID != nil else { return }
+        case .fill, .snapshot:
+            drawingStrokeID = nil
+        }
+        drawingSequence += 1
 
         let message = RoomWireMessage.drawing(
             roomID: roomID,
             playerID: localPlayerID,
-            command: command
+            command: command,
+            sessionID: drawingSessionID,
+            strokeID: drawingStrokeID,
+            sequence: drawingSequence
         )
 
         switch mode {
@@ -1855,6 +2120,127 @@ final class RoomConnectionManager {
         case .idle:
             break
         }
+
+        if command.action == .finishStroke {
+            drawingStrokeID = nil
+        }
+    }
+
+    private func applyIncomingDrawing(
+        _ message: RoomWireMessage,
+        command: SketchCommand,
+        from peer: TransportPeer
+    ) -> Bool {
+        guard message.drawingSessionID == drawingSessionID,
+              let sequence = message.drawingSequence,
+              sequence >= 0 else { return false }
+
+        if command.action == .snapshot {
+            guard sequence >= drawingSequence,
+                  (command.currentStroke == nil) == (message.drawingStrokeID == nil),
+                  sketchTools.canApply(command) else { return false }
+            sketchTools.applyRemote(command)
+            drawingSequence = sequence
+            drawingStrokeID = message.drawingStrokeID
+            awaitingDrawingResync = false
+            if mode == .host { drawerConfirmedSequence = sequence }
+            acknowledgeDrawing(to: peer)
+            return true
+        }
+
+        guard sequence > drawingSequence else { return false }
+        guard !awaitingDrawingResync,
+              sequence == drawingSequence + 1,
+              strokeMatches(command, strokeID: message.drawingStrokeID),
+              sketchTools.canApply(command) else {
+            requestDrawingResync(from: peer)
+            return false
+        }
+
+        sketchTools.applyRemote(command)
+        drawingSequence = sequence
+        if mode == .host { drawerConfirmedSequence = nil }
+        switch command.action {
+        case .beginStroke:
+            drawingStrokeID = message.drawingStrokeID
+        case .finishStroke, .fill:
+            drawingStrokeID = nil
+        case .continueStroke, .appendPoints, .snapshot:
+            break
+        }
+        if sequence.isMultiple(of: 8) || command.action == .finishStroke {
+            acknowledgeDrawing(to: peer)
+        }
+        return true
+    }
+
+    private func strokeMatches(_ command: SketchCommand, strokeID: UUID?) -> Bool {
+        switch command.action {
+        case .beginStroke:
+            return strokeID != nil && drawingStrokeID == nil
+        case .continueStroke, .appendPoints, .finishStroke:
+            return strokeID != nil && strokeID == drawingStrokeID
+        case .fill:
+            return strokeID == nil
+        case .snapshot:
+            return true
+        }
+    }
+
+    private func acknowledgeDrawing(to peer: TransportPeer) {
+        guard let roomID, let drawingSessionID else { return }
+        send(
+            .drawingAck(
+                roomID: roomID,
+                sessionID: drawingSessionID,
+                sequence: drawingSequence
+            ),
+            through: peer
+        )
+    }
+
+    private func requestDrawingResync(from peer: TransportPeer) {
+        guard !awaitingDrawingResync,
+              let roomID,
+              let drawingSessionID else { return }
+        awaitingDrawingResync = true
+        send(
+            .drawingResyncRequest(
+                roomID: roomID,
+                sessionID: drawingSessionID,
+                sequence: drawingSequence
+            ),
+            through: peer
+        )
+    }
+
+    private func sendDrawingSnapshot(through peer: TransportPeer) {
+        guard let roomID,
+              let drawingSessionID,
+              let currentDrawerID else { return }
+        send(
+            .drawing(
+                roomID: roomID,
+                playerID: currentDrawerID,
+                command: sketchTools.snapshotCommand,
+                sessionID: drawingSessionID,
+                strokeID: drawingStrokeID,
+                sequence: drawingSequence
+            ),
+            through: peer
+        )
+    }
+
+    private func sendDrawerCheckpoint(through peer: TransportPeer) {
+        guard let roomID, let drawingSessionID else { return }
+        send(
+            .drawingCheckpoint(
+                roomID: roomID,
+                sessionID: drawingSessionID,
+                sequence: drawingSequence
+            ),
+            through: peer
+        )
     }
 
     private func broadcast(
@@ -1925,8 +2311,13 @@ final class RoomConnectionManager {
             let wasKnown = hostPeers.contains(peer)
                 || playerNamesByPeer[peer] != nil
             hostPeers.remove(peer)
+            pendingFinalAcks.remove(peer)
+            drawingAcknowledgements[peer] = nil
             playerNamesByPeer[peer] = nil
             playerIDsByPeer[peer] = nil
+            if finalDrawingSequence != nil && pendingFinalAcks.isEmpty {
+                completeRoundFinish()
+            }
             if wasKnown, mode == .host {
                 refreshRoster()
             }

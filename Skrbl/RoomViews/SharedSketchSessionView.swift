@@ -356,7 +356,9 @@ struct SharedSketchSessionView: View {
         case .choosingWord:
             connection.isChoosingWord ? "text.word.spacing" : "eye.fill"
         case .drawing:
-            connection.canDraw ? "pencil.circle.fill" : "eye.fill"
+            connection.isSynchronizingDrawing
+                ? "arrow.triangle.2.circlepath"
+                : (connection.canDraw ? "pencil.circle.fill" : "eye.fill")
         }
     }
 
@@ -373,7 +375,9 @@ struct SharedSketchSessionView: View {
                 "Waiting for the next player…"
             }
         case .drawing:
-            if connection.canDraw {
+            if connection.isSynchronizingDrawing {
+                "Syncing drawing…"
+            } else if connection.canDraw {
                 "Your turn to draw"
             } else if let currentDrawerName = connection.currentDrawerName {
                 "\(currentDrawerName) is drawing"

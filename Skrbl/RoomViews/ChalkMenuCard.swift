@@ -1,4 +1,5 @@
 import SwiftUI
+import DotLottie
 
 struct ChalkMenuCard: View {
     let title: String
@@ -18,12 +19,21 @@ struct ChalkMenuCard: View {
         if dynamicTypeSize.isAccessibilitySize {
             accessibilityCard
         } else {
+            let designWidth = designSize.width
+            let maximumZoom: CGFloat = frameName == "frame_2" ? 1.25 : 1.45
+
             Image(decorative: frameName)
                 .resizable()
                 .aspectRatio(designSize, contentMode: .fit)
-                .frame(maxWidth: designSize.width)
+                .frame(maxWidth: designWidth)
                 .visualEffect { image, geometry in
-                    image.scaleEffect(zoom(for: geometry.size.width))
+                    image.scaleEffect(
+                        Self.zoom(
+                            for: geometry.size.width,
+                            designWidth: designWidth,
+                            maximumZoom: maximumZoom
+                        )
+                    )
                 }
                 .overlay {
                     GeometryReader { geometry in
@@ -44,20 +54,64 @@ struct ChalkMenuCard: View {
                             let scale = geometry.size.width / designSize.width
                                 * zoom(for: geometry.size.width)
 
-                            Image(decorative: decorationName)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(
-                                    width: (decorationName == "dog_chalk_NY_color" ? 180 : 100) * scale,
-                                    height: (decorationName == "dog_chalk_NY_color" ? 180 : 100) * scale
-                                )
-                                .rotationEffect(.degrees(decorationName == "dog_chalk_NY_color" ? 3 : 0))
-                                .position(
-                                    x: geometry.size.width / 2
-                                        + (decorationName == "dog_chalk_NY_color" ? 85 : -100) * scale,
-                                    y: geometry.size.height / 2
-                                        + (decorationName == "dog_chalk_NY_color" ? -120 : 155) * scale
-                                )
+                            Group {
+                                
+                                if decorationName == "dog_chalk_NY_color" {
+                                    AnimationLibrary.dogAnimation.view() as DotLottieView
+                                } else {
+                                    Image(decorative: decorationName)
+                                        .resizable()
+                                        
+                                }
+                            }
+                            .scaledToFit()
+                            .frame(
+                                width: (decorationName == "dog_chalk_NY_color" ? 180 : 150) * scale,
+                                height: (decorationName == "dog_chalk_NY_color" ? 180 : 150) * scale
+                            )
+                            .rotationEffect(.degrees(decorationName == "dog_chalk_NY_color" ? 3 : 0))
+                            .position(
+                                x: geometry.size.width / 2
+                                + (decorationName == "dog_chalk_NY_color" ? 85 : -100) * scale,
+                                y: geometry.size.height / 2
+                                + (decorationName == "dog_chalk_NY_color" ? -120 : 176) * scale
+                            )
+                            
+                            if decorationName != "dog_chalk_NY_color" {
+                                
+                                
+                                Image(decorative: decorationName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(
+                                        width: 150 * scale,
+                                        height: 150 * scale
+                                    )
+                                    .rotationEffect(.degrees(decorationName == "dog_chalk_NY_color" ? 3 : 0))
+                                    .position(
+                                        x: geometry.size.width / 2
+                                            + (0) * scale,
+                                        y: geometry.size.height / 2
+                                            + 176 * scale
+                                    )
+                                
+                                
+                                
+                                Image(decorative: decorationName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(
+                                        width: 150 * scale,
+                                        height: 150 * scale
+                                    )
+                                    .rotationEffect(.degrees(decorationName == "dog_chalk_NY_color" ? 3 : 0))
+                                    .position(
+                                        x: geometry.size.width / 2
+                                            + 100 * scale,
+                                        y: geometry.size.height / 2
+                                            + 176 * scale
+                                    )
+                            }
                         }
                         .allowsHitTesting(false)
                     }
@@ -66,9 +120,20 @@ struct ChalkMenuCard: View {
     }
 
     private func zoom(for width: CGFloat) -> CGFloat {
+        Self.zoom(
+            for: width,
+            designWidth: designSize.width,
+            maximumZoom: frameName == "frame_2" ? 1.25 : 1.45
+        )
+    }
+
+    nonisolated private static func zoom(
+        for width: CGFloat,
+        designWidth: CGFloat,
+        maximumZoom: CGFloat
+    ) -> CGFloat {
         guard width > 0 else { return 1 }
-        let maximumZoom = frameName == "frame_2" ? 1.25 : 1.45
-        return min(max(1, designSize.width / width), maximumZoom)
+        return min(max(1, designWidth / width), maximumZoom)
     }
 
     @ViewBuilder

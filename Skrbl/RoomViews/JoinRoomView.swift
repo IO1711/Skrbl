@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import DotLottie
 
 struct JoinRoomView: View {
     @State private var connection = RoomConnectionManager()
@@ -177,6 +178,17 @@ struct JoinRoomView: View {
                 .frame(maxWidth: .infinity)
                 .disabled(normalizedName.isEmpty)
                 .opacity(normalizedName.isEmpty ? 0.7 : 1)
+
+                //Image("c_tree_color")
+                    //.resizable()
+                Group {
+                    AnimationLibrary.cTreeAnim.view() as DotLottieView
+                }
+                .scaledToFit()
+                .frame(maxWidth: 300)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)

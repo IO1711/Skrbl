@@ -206,7 +206,7 @@ final class BluetoothRoomTransport: NSObject {
         )
         let notifyCharacteristic = CBMutableCharacteristic(
             type: Self.notifyUUID,
-            properties: [.notify],
+            properties: [.indicate],
             value: nil,
             permissions: [.readable]
         )
@@ -280,10 +280,8 @@ final class BluetoothRoomTransport: NSObject {
 
     private func enqueueGuestData(_ data: Data) {
         guard let connectedPeripheral else { return }
-        let maximumLength = max(
-            connectedPeripheral.maximumWriteValueLength(for: .withResponse),
-            20
-        )
+        let maximumLength = connectedPeripheral.maximumWriteValueLength(for: .withResponse)
+        guard maximumLength > 0 else { return }
         guestWriteQueue.append(
             contentsOf: Self.chunks(of: data, maximumLength: maximumLength)
         )
@@ -308,7 +306,8 @@ final class BluetoothRoomTransport: NSObject {
 
     private func enqueueHostData(_ data: Data, peerID: UUID) {
         guard let central = hostCentrals[peerID] else { return }
-        let maximumLength = max(central.maximumUpdateValueLength, 20)
+        let maximumLength = central.maximumUpdateValueLength
+        guard maximumLength > 0 else { return }
         var queue = hostWriteQueues[peerID] ?? ChunkQueue()
         queue.append(
             contentsOf: Self.chunks(of: data, maximumLength: maximumLength)

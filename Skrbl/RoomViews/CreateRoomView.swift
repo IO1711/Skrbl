@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import DotLottie
 
 struct CreateRoomView: View {
     @State private var connection = RoomConnectionManager()
@@ -149,11 +150,23 @@ struct CreateRoomView: View {
                     Label(message, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
                 }
+
+                //Image("c_tree_color")
+                    //.resizable()
+                Group {
+                    AnimationLibrary.cTreeAnim.view() as DotLottieView
+                }
+                .scaledToFit()
+                .frame(maxWidth: 300)
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
             .padding(.vertical, 20)
         }
+        .scrollDisabled(true)
         .scrollDismissesKeyboard(.interactively)
         .buttonStyle(.plain)
         .mainBackground()

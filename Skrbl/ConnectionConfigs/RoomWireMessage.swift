@@ -1,6 +1,8 @@
 import Foundation
 
 struct RoomWireMessage: Codable {
+    static let protocolVersion = 2
+
     enum Kind: String, Codable {
         case join
         case roster
@@ -10,6 +12,10 @@ struct RoomWireMessage: Codable {
         case selectWord
         case roundStarted
         case drawing
+        case drawingAck
+        case drawingCheckpoint
+        case drawingCheckpointRequest
+        case drawingResyncRequest
         case drawingTurn
         case skipTurn
         case wordDrop
@@ -19,6 +25,7 @@ struct RoomWireMessage: Codable {
     }
 
     let kind: Kind
+    let protocolVersion: Int?
     let roomID: UUID
     let playerID: UUID?
     let playerName: String?
@@ -27,6 +34,9 @@ struct RoomWireMessage: Codable {
     let playerIDs: [UUID]?
     let currentDrawerID: UUID?
     let drawingCommand: SketchCommand?
+    let drawingSessionID: UUID?
+    let drawingStrokeID: UUID?
+    let drawingSequence: Int?
     let wordDrop: WordDrop?
     let settings: RoomGameSettings?
     let wordChoices: [String]?
@@ -40,6 +50,7 @@ struct RoomWireMessage: Codable {
     private init(
         kind: Kind,
         roomID: UUID,
+        protocolVersion: Int? = nil,
         playerID: UUID? = nil,
         playerName: String? = nil,
         roomName: String? = nil,
@@ -47,6 +58,9 @@ struct RoomWireMessage: Codable {
         playerIDs: [UUID]? = nil,
         currentDrawerID: UUID? = nil,
         drawingCommand: SketchCommand? = nil,
+        drawingSessionID: UUID? = nil,
+        drawingStrokeID: UUID? = nil,
+        drawingSequence: Int? = nil,
         wordDrop: WordDrop? = nil,
         settings: RoomGameSettings? = nil,
         wordChoices: [String]? = nil,
@@ -58,6 +72,7 @@ struct RoomWireMessage: Codable {
         wordHint: String? = nil
     ) {
         self.kind = kind
+        self.protocolVersion = protocolVersion
         self.roomID = roomID
         self.playerID = playerID
         self.playerName = playerName
@@ -66,6 +81,9 @@ struct RoomWireMessage: Codable {
         self.playerIDs = playerIDs
         self.currentDrawerID = currentDrawerID
         self.drawingCommand = drawingCommand
+        self.drawingSessionID = drawingSessionID
+        self.drawingStrokeID = drawingStrokeID
+        self.drawingSequence = drawingSequence
         self.wordDrop = wordDrop
         self.settings = settings
         self.wordChoices = wordChoices
@@ -85,6 +103,7 @@ struct RoomWireMessage: Codable {
         RoomWireMessage(
             kind: .join,
             roomID: roomID,
+            protocolVersion: protocolVersion,
             playerID: playerID,
             playerName: playerName
         )
@@ -99,6 +118,7 @@ struct RoomWireMessage: Codable {
         RoomWireMessage(
             kind: .roster,
             roomID: roomID,
+            protocolVersion: protocolVersion,
             roomName: roomName,
             players: players,
             playerIDs: playerIDs
@@ -160,6 +180,7 @@ struct RoomWireMessage: Codable {
     static func roundStarted(
         roomID: UUID,
         currentDrawerID: UUID,
+        drawingSessionID: UUID,
         remainingSeconds: Int,
         wordHint: String
     ) -> RoomWireMessage {
@@ -167,6 +188,7 @@ struct RoomWireMessage: Codable {
             kind: .roundStarted,
             roomID: roomID,
             currentDrawerID: currentDrawerID,
+            drawingSessionID: drawingSessionID,
             remainingSeconds: remainingSeconds,
             wordHint: wordHint
         )
@@ -175,13 +197,71 @@ struct RoomWireMessage: Codable {
     static func drawing(
         roomID: UUID,
         playerID: UUID,
-        command: SketchCommand
+        command: SketchCommand,
+        sessionID: UUID,
+        strokeID: UUID?,
+        sequence: Int
     ) -> RoomWireMessage {
         RoomWireMessage(
             kind: .drawing,
             roomID: roomID,
             playerID: playerID,
-            drawingCommand: command
+            drawingCommand: command,
+            drawingSessionID: sessionID,
+            drawingStrokeID: strokeID,
+            drawingSequence: sequence
+        )
+    }
+
+    static func drawingAck(
+        roomID: UUID,
+        sessionID: UUID,
+        sequence: Int
+    ) -> RoomWireMessage {
+        RoomWireMessage(
+            kind: .drawingAck,
+            roomID: roomID,
+            drawingSessionID: sessionID,
+            drawingSequence: sequence
+        )
+    }
+
+    static func drawingCheckpoint(
+        roomID: UUID,
+        sessionID: UUID,
+        sequence: Int
+    ) -> RoomWireMessage {
+        RoomWireMessage(
+            kind: .drawingCheckpoint,
+            roomID: roomID,
+            drawingSessionID: sessionID,
+            drawingSequence: sequence
+        )
+    }
+
+    static func drawingCheckpointRequest(
+        roomID: UUID,
+        sessionID: UUID,
+        sequence: Int
+    ) -> RoomWireMessage {
+        RoomWireMessage(
+            kind: .drawingCheckpointRequest,
+            roomID: roomID,
+            drawingSessionID: sessionID,
+            drawingSequence: sequence
+        )
+    }
+
+    static func drawingResyncRequest(
+        roomID: UUID,
+        sessionID: UUID,
+        sequence: Int
+    ) -> RoomWireMessage {
+        RoomWireMessage(
+            kind: .drawingResyncRequest,
+            roomID: roomID,
+            drawingSessionID: sessionID,
+            drawingSequence: sequence
         )
     }
 

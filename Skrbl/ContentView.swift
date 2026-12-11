@@ -1,4 +1,5 @@
 import SwiftUI
+import DotLottie
 
 struct ContentView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -37,18 +38,14 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 24)
-                
-                HStack{
-                    Image("snowflake")
-                        .resizable()
-                        .frame(width: 20, height: 20)
-                    
-                    Image(systemName: "snowflake")
-                        .font(.default)
-                }
             }
+            .scrollDisabled(true)
             .buttonStyle(.plain)
             .mainBackground()
+        }
+        .overlay {
+            SnawFallWindyView()
+                .allowsHitTesting(false)
         }
     }
 }

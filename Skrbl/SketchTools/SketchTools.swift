@@ -12,6 +12,7 @@ final class SketchTools {
     var selectedColor: SketchColor = .black
 
     @ObservationIgnored var commandHandler: ((SketchCommand) -> Void)?
+    @ObservationIgnored var transmissionInterval: Duration = .milliseconds(33)
 
     private var history: [[SketchElement]] = []
     @ObservationIgnored private var pendingPoints: [SketchPoint] = []
@@ -262,7 +263,7 @@ final class SketchTools {
     private func scheduleTransmission() {
         guard transmissionTask == nil else { return }
         transmissionTask = Task {
-            try? await Task.sleep(for: .milliseconds(33))
+            try? await Task.sleep(for: transmissionInterval)
             guard !Task.isCancelled else { return }
             flushPendingPoints()
         }

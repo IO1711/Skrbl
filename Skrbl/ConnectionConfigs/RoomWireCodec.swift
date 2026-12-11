@@ -37,10 +37,39 @@ enum RoomWireCodec {
             RoomWireMessage.self,
             from: buffer.subdata(in: payloadStart..<end)
         )
-        if message.kind == .drawing {
-            guard message.drawingCommand?.isValid() == true else {
+        switch message.kind {
+        case .drawing:
+            guard let command = message.drawingCommand,
+                  command.isValid(),
+                  message.drawingSessionID != nil,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0 else {
                 throw Failure.invalidDrawing
             }
+            switch command.action {
+            case .beginStroke, .continueStroke, .appendPoints, .finishStroke:
+                guard message.drawingStrokeID != nil else {
+                    throw Failure.invalidDrawing
+                }
+            case .fill:
+                guard message.drawingStrokeID == nil else {
+                    throw Failure.invalidDrawing
+                }
+            case .snapshot:
+                guard (command.currentStroke == nil)
+                        == (message.drawingStrokeID == nil) else {
+                    throw Failure.invalidDrawing
+                }
+            }
+        case .drawingAck, .drawingCheckpoint, .drawingCheckpointRequest,
+             .drawingResyncRequest:
+            guard message.drawingSessionID != nil,
+                  let sequence = message.drawingSequence,
+                  sequence >= 0 else {
+                throw Failure.invalidDrawing
+            }
+        default:
+            break
         }
         buffer = Data(buffer[end...])
         return message

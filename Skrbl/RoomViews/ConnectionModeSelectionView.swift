@@ -25,7 +25,7 @@ struct ConnectionModeSelectionView: View {
                                 title: mode.title,
                                 frameName: mode == .wifi ? "frame_2" : "frame",
                                 iconName: mode.title,
-                                decorationName: mode == .bluetooth ? "spider_chalk" : nil
+                                decorationName: mode == .bluetooth ? "stocking" : nil
                             )
                         }
                         .accessibilityLabel(mode.title)
@@ -35,6 +35,7 @@ struct ConnectionModeSelectionView: View {
             .frame(maxWidth: .infinity)
             .padding(.bottom, 24)
         }
+        .scrollDisabled(true)
         .buttonStyle(.plain)
         .mainBackground()
         .toolbarBackground(AppTheme.background, for: .navigationBar)

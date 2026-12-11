@@ -8,6 +8,7 @@
 import Foundation
 
 enum WordTopic: String, Codable, CaseIterable, Identifiable, Sendable {
+    case christmasNewYear
     case animals
     case fruit
     case food
@@ -36,6 +37,8 @@ enum WordTopic: String, Codable, CaseIterable, Identifiable, Sendable {
 
     nonisolated var title: String {
         switch self {
+        case .christmasNewYear:
+            "Christmas & New Year"
         case .animals:
             "Animals"
         case .fruit:
@@ -83,6 +86,8 @@ enum WordTopic: String, Codable, CaseIterable, Identifiable, Sendable {
 
     fileprivate var resourceName: String {
         switch self {
+        case .christmasNewYear:
+            "ChristmasAndNewYear"
         case .animals:
             "Animals"
         case .fruit:
